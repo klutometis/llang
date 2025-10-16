@@ -1,0 +1,35 @@
+function charge_credit_card
+
+input:
+  amount: Integer (min: 1, max: 1000000)
+  card_token: String (pattern: ^tok_[a-zA-Z0-9]+$)
+  idempotency_key: String
+
+output: Result<PaymentConfirmation, PaymentError>
+
+side_effects:
+  - http.call api.stripe.com
+  - database.write payments
+
+requires:
+  - amount > 0
+  - amount <= 1000000
+  - card_token matches /^tok_/
+
+ensures:
+  - on Ok: result.amount == amount
+  - on Err: database unchanged
+
+examples:
+  - input: {amount: 1000, card_token: "tok_visa", idempotency_key: "abc123"}
+    output: {id: "ch_123", amount: 1000, status: "succeeded"}
+    expect: Ok
+    
+  - input: {amount: -100, card_token: "tok_visa", idempotency_key: "abc123"}
+    output: null
+    expect: Err(InvalidAmount)
+
+documentation: |
+  Charges a credit card via Stripe API. Uses idempotency keys to 
+  prevent duplicate charges. Returns confirmation on success or 
+  detailed error on failure.

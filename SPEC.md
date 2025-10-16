@@ -8,11 +8,19 @@
 
 Lambda Lang is a **language-agnostic specification format** for describing function contracts. It enables:
 
-1. **Clearer human review** - Understand intent before implementation details
-2. **Reliable code generation** - LLMs generate specs, transpilers generate code
+1. **Better LLM-generated code** - Structured thinking produces more correct implementations
+2. **Reviewable plans** - (Optional) Human review of intent before implementation
 3. **Cross-language contracts** - One spec → multiple target languages
 
-**Core hypothesis:** `Natural Language → Spec → Code` produces better results than `Natural Language → Code` directly.
+**Core hypothesis:** `Problem → LLM→Spec → LLM→Code` produces better results than `Problem → LLM→Code` directly.
+
+The spec acts as a **structured thinking step** that forces the LLM to clarify:
+- What inputs/outputs are needed
+- What side effects occur
+- What constraints must hold
+- What test cases demonstrate correctness
+
+This clarity should translate into better final implementation.
 
 ---
 
@@ -24,8 +32,8 @@ Lambda Lang describes **WHAT** a function does, not **HOW**. No implementation d
 ### 2. Explicit Over Implicit
 All inputs, outputs, side effects, and constraints must be declared. No surprises.
 
-### 3. Human-First, Machine-Second
-Specs must be fast to read and review by humans. Machine parsing is secondary.
+### 3. LLM-Optimized, Human-Readable
+Specs should help LLMs think clearly while remaining human-reviewable. The format guides structured thinking without imposing cognitive load.
 
 ### 4. Fail Fast, Fail Clear
 Invalid specs should be caught at parse time with clear error messages.
@@ -384,11 +392,11 @@ def test_negative_amount_rejected():
 **Output:**
 1. Type-hinted function signature
 2. Precondition checks (configurable)
-3. Function body stub or template
+3. Function body stub with NotImplementedError
 4. Postcondition checks (configurable)
 5. pytest test suite from examples
 
-**Example Output:**
+**Example Output (Step 3 of 4):**
 
 ```python
 from typing import Union
@@ -432,6 +440,24 @@ def charge_credit_card(
     # Postconditions will be checked by tests
 ```
 
+**Complete Flow:**
+```
+1. Problem (natural language)
+   ↓
+2. LLM + SPEC.md → .llang spec
+   ↓
+3. Transpiler → Scaffold (above)
+   ↓
+4. LLM reads (.llang spec + scaffold) → Final implementation
+```
+
+The scaffold provides:
+- ✅ Type structure
+- ✅ Test suite (immediate feedback)
+- ✅ Clear implementation target
+
+The LLM then generates the actual function body with all context available.
+
 ### Future Targets (v0.2+)
 - TypeScript/JavaScript
 - Kotlin/Java
@@ -442,9 +468,9 @@ def charge_credit_card(
 
 ## 4-Week Validation Roadmap
 
-### Week 1: Phase 0 - Human Validation
+### Week 1: Phase 0 - Spec Quality Validation
 
-**Goal:** Validate that specs are faster/better for human review than code.
+**Goal:** Validate that hand-written specs are clear and complete enough to guide LLM implementation.
 
 **Tasks:**
 1. Hand-write 10 Lambda Lang specs (markdown syntax):
@@ -454,24 +480,29 @@ def charge_credit_card(
    - 2 file operations
    - 1 complex multi-effect function
 
-2. Recruit 5 developers (2 junior, 2 mid, 1 senior)
+2. Manual validation checklist for each spec:
+   - ✅ All inputs/outputs clearly defined
+   - ✅ Side effects explicitly listed
+   - ✅ Examples cover success + failure cases
+   - ✅ Constraints are testable
+   - ✅ Spec is unambiguous
 
-3. Controlled experiment:
-   - Group A: Review Python implementations (baseline)
-   - Group B: Review Lambda Lang specs
-   - Measure: time, error detection rate, confidence
+3. Initial LLM test (manual):
+   - Give spec to 2 LLMs (Claude, GPT-4)
+   - Ask: "Implement this function"
+   - Measure: Does implementation match spec?
 
-4. Qualitative feedback:
-   - What was confusing?
-   - What was helpful?
-   - Would you trust generated code from this?
+4. Qualitative assessment:
+   - Are specs actually clearer than natural language?
+   - Do they force better thinking?
+   - Are they too verbose or just right?
 
 **Success Criteria:**
-- ✅ 20%+ faster review time with specs
-- ✅ Equal or better error detection
-- ✅ Positive developer feedback
+- ✅ All 10 specs are unambiguous and complete
+- ✅ LLMs can generate plausible implementations from specs
+- ✅ Specs feel like they add value (not just bureaucracy)
 
-**Decision Point:** If not measurably better, iterate on spec design or pivot.
+**Decision Point:** If specs are unclear or too complex, simplify syntax before Week 2.
 
 ---
 
@@ -507,31 +538,41 @@ llang/
 
 ---
 
-### Week 3: LLM Generation Experiments
+### Week 3: The Core Hypothesis Test
 
-**Goal:** Can LLMs generate valid specs?
+**Goal:** Does the two-step flow produce better code than direct generation?
 
 **Method:**
 1. Select 20 HumanEval problems (varied difficulty)
-2. Prompt 3 LLMs to generate Lambda Lang specs
-3. Transpile to Python and test
+2. Test both approaches with 3 LLMs (Claude, GPT-4, Gemini)
+
+**Approach A (Baseline): Direct Code Generation**
+```
+Problem → LLM → Python code
+```
+
+**Approach B (Treatment): Spec-First Generation**
+```
+Problem → LLM → .llang spec → LLM → Python code
+```
 
 **Metrics:**
 
 | Metric | Target | Measurement |
 |--------|--------|-------------|
-| Parse success rate | >80% | % specs that parse without errors |
-| Completeness | >90% | % specs with all required fields |
-| Correctness | >60% | % transpiled code passing tests |
-| Iteration count | <3 | Average prompts to working spec |
+| **Code correctness** | +30% | % of test cases passing |
+| **Bug density** | -30% | Bugs found in manual review |
+| **Type safety** | +40% | Correct type annotations |
+| **Test coverage** | +50% | Edge cases handled |
+| **Spec quality** | >80% | % valid specs generated |
 
-**Comparison:** Same LLMs generating Python directly (baseline).
+**Critical Questions:**
+- Does the structured thinking actually improve final code?
+- Is the two-step process worth the overhead?
+- Which LLMs benefit most from specs?
+- What types of problems benefit most?
 
-**Questions to Answer:**
-- Is spec generation easier than code generation?
-- Which LLM performs best?
-- What kinds of errors do they make?
-- Is markdown syntax actually easier for LLMs?
+**This is the validation that matters.** If code quality doesn't improve, the project fails.
 
 ---
 
@@ -587,17 +628,17 @@ llang/
 
 ## Success Metrics (4-Week Checkpoint)
 
-**Quantitative:**
-- ✅ 10 hand-written specs successfully transpile
-- ✅ 20 LLM-generated specs with >60% correctness
-- ✅ Human review time reduced 20%+
-- ✅ Bug density reduced 30%+
+**Quantitative (The Numbers That Matter):**
+- ✅ Spec-first code has 30%+ better test pass rate than direct generation
+- ✅ Spec-first code has 30%+ fewer bugs in manual review
+- ✅ 20+ LLM-generated specs with >80% parse success
+- ✅ 10 hand-written specs successfully transpile and generate passing tests
 
 **Qualitative:**
-- ✅ Developers prefer reviewing specs over code
-- ✅ LLMs generate specs in 1-2 iterations
-- ✅ Transpiled code is readable
-- ✅ Clear use cases identified
+- ✅ Specs genuinely force clearer thinking (not just busywork)
+- ✅ LLMs generate valid specs in 1-2 iterations
+- ✅ Final implementations are more correct than baseline
+- ✅ Clear use cases where specs add the most value identified
 
 ---
 
