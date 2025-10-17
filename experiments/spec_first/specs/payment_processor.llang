@@ -1,0 +1,442 @@
+# Payment Processor with Refund Support
+# =====================================
+# A payment processing system that handles credit card charges and refunds
+# with idempotency protection, transaction atomicity, and comprehensive
+# error handling.
+
+## Function: process_payment
+
+### Description
+Process a payment charge through an external payment gateway, save to database,
+send receipt email, and ensure idempotency and atomicity.
+
+### Input
+- amount: Integer {min: 50, max: 10000000}
+- currency: String {enum: ["USD", "EUR", "GBP"]}
+- card_token: String {pattern: "^tok_[a-zA-Z0-9]{24}$"}
+- customer_email: String {format: "email"}
+- idempotency_key: String {format: "uuid"}
+- description: String? {max_length: 500}
+
+### Output: Result<PaymentSuccess, PaymentError>
+
+PaymentSuccess: {
+  transaction_id: String (uuid),
+  amount: Integer,
+  currency: String,
+  status: String (value: "succeeded"),
+  payment_gateway_id: String,
+  timestamp: String (iso8601)
+}
+
+PaymentError: InvalidAmount | InvalidCurrency | InvalidCardToken | InvalidEmail |
+             InvalidIdempotencyKey | InvalidDescription | CardDeclined |
+             InsufficientFunds | APITimeout | APIError | NetworkError | DatabaseError
+
+### Side Effects
+1. database.read - idempotency_cache (check for duplicate key)
+2. http.call - api.stripe.com (POST /v1/charges, timeout: 30s, retry: 1)
+3. database.write - transactions (save transaction record)
+4. database.write - idempotency_cache (cache result for 24h)
+5. email.send - customer_email (receipt, non-critical)
+6. logging.log - audit_trail (all operations)
+
+### Preconditions
+- amount >= 50 AND amount <= 10000000
+- currency IN ["USD", "EUR", "GBP"]
+- card_token MATCHES "^tok_[a-zA-Z0-9]{24}$"
+- customer_email IS_VALID_EMAIL
+- idempotency_key IS_VALID_UUID
+- description IS NULL OR length(description) <= 500
+
+### Postconditions
+- IF idempotency_key exists in cache THEN return cached result (no charge)
+- IF all validations pass AND not cached THEN:
+  - payment_gateway_id is set from API response
+  - transaction saved in database with refunded_amount = 0
+  - result cached in idempotency_cache
+  - email sent (failure logged but not blocking)
+  - all operations logged
+
+### Transaction Guarantees
+- IF payment API succeeds BUT database save fails THEN:
+  - MUST attempt refund via API
+  - MUST log critical alert
+  - MUST raise DatabaseError
+- IF email send fails THEN:
+  - MUST log warning
+  - MUST NOT fail transaction (non-critical)
+- Atomicity: Either both API and DB succeed, or neither
+
+### Error Cases
+1. InvalidAmount:
+   - amount < 50: "Amount must be >= 50 cents"
+   - amount > 10000000: "Amount must be <= 10000000 cents"
+
+2. InvalidCurrency:
+   - currency not in ["USD", "EUR", "GBP"]: "Currency must be USD, EUR, or GBP"
+
+3. InvalidCardToken:
+   - token doesn't match pattern: "Invalid card token format"
+
+4. InvalidEmail:
+   - email invalid format: "Invalid email format"
+
+5. InvalidIdempotencyKey:
+   - not UUID format: "Idempotency key must be UUID format"
+
+6. InvalidDescription:
+   - length > 500: "Description must be <= 500 chars"
+
+7. CardDeclined:
+   - payment gateway returns decline: "Your card was declined"
+
+8. InsufficientFunds:
+   - payment gateway returns insufficient funds: "Your card has insufficient funds"
+
+9. APITimeout:
+   - gateway timeout after retry: "Request timed out after 30 seconds"
+
+10. APIError:
+    - gateway returns error: "Payment gateway returned an error"
+
+11. NetworkError:
+    - connection failed: "Network connection failed"
+
+12. DatabaseError:
+    - database operation failed: "Failed to save transaction"
+
+### Examples
+
+Example: success_usd
+  Input: {
+    amount: 1000,
+    currency: "USD",
+    card_token: "tok_validtoken1234567890AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
+    description: "Test payment"
+  }
+  Output: {
+    transaction_id: <uuid>,
+    amount: 1000,
+    currency: "USD",
+    status: "succeeded",
+    payment_gateway_id: <string>,
+    timestamp: <iso8601>
+  }
+  Expect: Ok
+
+Example: success_eur
+  Input: {
+    amount: 5000,
+    currency: "EUR",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440001"
+  }
+  Output: {
+    transaction_id: <uuid>,
+    amount: 5000,
+    currency: "EUR",
+    status: "succeeded",
+    payment_gateway_id: <string>,
+    timestamp: <iso8601>
+  }
+  Expect: Ok
+
+Example: amount_too_low
+  Input: {
+    amount: 25,
+    currency: "USD",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440002"
+  }
+  Expect: Err(InvalidAmount)
+
+Example: amount_at_minimum
+  Input: {
+    amount: 50,
+    currency: "USD",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440003"
+  }
+  Expect: Ok
+
+Example: amount_too_high
+  Input: {
+    amount: 10000001,
+    currency: "USD",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440004"
+  }
+  Expect: Err(InvalidAmount)
+
+Example: amount_at_maximum
+  Input: {
+    amount: 10000000,
+    currency: "USD",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440005"
+  }
+  Expect: Ok
+
+Example: invalid_currency
+  Input: {
+    amount: 1000,
+    currency: "JPY",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440006"
+  }
+  Expect: Err(InvalidCurrency)
+
+Example: invalid_token_format
+  Input: {
+    amount: 1000,
+    currency: "USD",
+    card_token: "invalid_token",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440007"
+  }
+  Expect: Err(InvalidCardToken)
+
+Example: invalid_email
+  Input: {
+    amount: 1000,
+    currency: "USD",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "not-an-email",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440008"
+  }
+  Expect: Err(InvalidEmail)
+
+Example: card_declined
+  Input: {
+    amount: 1000,
+    currency: "USD",
+    card_token: "tok_chargeDeclined123456ABCD",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440009"
+  }
+  Expect: Err(CardDeclined)
+
+Example: idempotency_replay
+  Input: {
+    amount: 1000,
+    currency: "USD",
+    card_token: "tok_validtoken123456789012AB",
+    customer_email: "user@example.com",
+    idempotency_key: "550e8400-e29b-41d4-a716-446655440000"
+  }
+  Output: <same_as_first_call>
+  Expect: Ok
+  Note: "Using same idempotency_key as success_usd - should return cached result"
+
+
+---
+
+## Function: process_refund
+
+### Description
+Process a refund for a previous transaction, ensuring amount doesn't exceed
+remaining refundable amount, with idempotency protection and atomicity.
+
+### Input
+- transaction_id: String {format: "uuid"}
+- amount: Integer {min: 1}
+- reason: String {enum: ["duplicate", "fraudulent", "requested_by_customer"]}
+- idempotency_key: String {format: "uuid"}
+
+### Output: Result<RefundSuccess, RefundError>
+
+RefundSuccess: {
+  refund_id: String (uuid),
+  transaction_id: String (uuid),
+  amount: Integer,
+  status: String (value: "succeeded"),
+  timestamp: String (iso8601)
+}
+
+RefundError: InvalidTransactionId | TransactionNotFound | InvalidAmount |
+            RefundExceedsOriginal | InvalidReason | InvalidIdempotencyKey |
+            APIError | DatabaseError
+
+### Side Effects
+1. database.read - idempotency_cache (check for duplicate key)
+2. database.read - transactions (lookup original transaction)
+3. http.call - api.stripe.com (POST /v1/refunds)
+4. database.write - refunds (save refund record)
+5. database.update - transactions (update refunded_amount, atomic)
+6. database.write - idempotency_cache (cache result)
+7. logging.log - audit_trail (all operations)
+
+### Preconditions
+- transaction_id IS_VALID_UUID
+- amount > 0
+- reason IN ["duplicate", "fraudulent", "requested_by_customer"]
+- idempotency_key IS_VALID_UUID
+- transaction EXISTS in database
+- amount <= (original_amount - refunded_amount)
+
+### Postconditions
+- IF idempotency_key exists in cache THEN return cached result (no refund)
+- IF all validations pass AND not cached THEN:
+  - refund processed via payment gateway
+  - refund record saved in database
+  - original transaction's refunded_amount incremented by amount (atomic)
+  - result cached in idempotency_cache
+  - all operations logged
+
+### Transaction Guarantees
+- refunded_amount update MUST be atomic
+- IF refund API succeeds BUT database save fails THEN:
+  - MUST log critical alert for manual reconciliation
+  - MUST raise DatabaseError
+- sum(all refunds) must NEVER exceed original amount
+- Multiple concurrent refunds must be handled safely
+
+### Error Cases
+1. InvalidTransactionId:
+   - not UUID format: "Transaction ID must be UUID format"
+
+2. TransactionNotFound:
+   - transaction doesn't exist: "Transaction not found"
+
+3. InvalidAmount:
+   - amount <= 0: "Refund amount must be > 0"
+
+4. RefundExceedsOriginal:
+   - amount > remaining: "Refund amount exceeds remaining refundable amount"
+
+5. InvalidReason:
+   - reason not in enum: "Reason must be one of [duplicate, fraudulent, requested_by_customer]"
+
+6. InvalidIdempotencyKey:
+   - not UUID format: "Idempotency key must be UUID format"
+
+7. APIError:
+   - gateway refund failed: "Refund API failed"
+
+8. DatabaseError:
+   - database operation failed: "Failed to save refund"
+
+### Examples
+
+Example: full_refund
+  Input: {
+    transaction_id: <from_successful_payment>,
+    amount: 1000,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440000"
+  }
+  Output: {
+    refund_id: <uuid>,
+    transaction_id: <same>,
+    amount: 1000,
+    status: "succeeded",
+    timestamp: <iso8601>
+  }
+  Expect: Ok
+
+Example: partial_refund
+  Input: {
+    transaction_id: <from_successful_payment>,
+    amount: 500,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440001"
+  }
+  Output: {
+    refund_id: <uuid>,
+    transaction_id: <same>,
+    amount: 500,
+    status: "succeeded",
+    timestamp: <iso8601>
+  }
+  Expect: Ok
+
+Example: second_partial_refund
+  Input: {
+    transaction_id: <from_successful_payment_with_500_refunded>,
+    amount: 300,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440002"
+  }
+  Output: {
+    refund_id: <uuid>,
+    transaction_id: <same>,
+    amount: 300,
+    status: "succeeded",
+    timestamp: <iso8601>
+  }
+  Expect: Ok
+  Note: "Total refunded: 800 out of 1000"
+
+Example: exceeds_original
+  Input: {
+    transaction_id: <from_1000_payment>,
+    amount: 1500,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440003"
+  }
+  Expect: Err(RefundExceedsOriginal)
+
+Example: exceeds_remaining
+  Input: {
+    transaction_id: <from_1000_payment_with_500_refunded>,
+    amount: 600,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440004"
+  }
+  Expect: Err(RefundExceedsOriginal)
+
+Example: transaction_not_found
+  Input: {
+    transaction_id: "750e8400-e29b-41d4-a716-446655440000",
+    amount: 500,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440005"
+  }
+  Expect: Err(TransactionNotFound)
+
+Example: zero_amount
+  Input: {
+    transaction_id: <from_successful_payment>,
+    amount: 0,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440006"
+  }
+  Expect: Err(InvalidAmount)
+
+Example: negative_amount
+  Input: {
+    transaction_id: <from_successful_payment>,
+    amount: -100,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440007"
+  }
+  Expect: Err(InvalidAmount)
+
+Example: invalid_reason
+  Input: {
+    transaction_id: <from_successful_payment>,
+    amount: 500,
+    reason: "invalid_reason",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440008"
+  }
+  Expect: Err(InvalidReason)
+
+Example: refund_idempotency
+  Input: {
+    transaction_id: <from_successful_payment>,
+    amount: 500,
+    reason: "requested_by_customer",
+    idempotency_key: "650e8400-e29b-41d4-a716-446655440001"
+  }
+  Output: <same_as_first_refund>
+  Expect: Ok
+  Note: "Using same idempotency_key as partial_refund - should return cached result"
