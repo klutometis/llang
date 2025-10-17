@@ -1,0 +1,68 @@
+function calculate_compound_interest
+
+input:
+  principal: Integer (min: 1)
+  annual_rate: Float (min: 0.0)
+  years: Integer (min: 1)
+  compounds_per_year: Integer (min: 1)
+
+output: Integer
+
+side_effects:
+  - none
+
+requires:
+  - principal > 0
+  - annual_rate >= 0
+  - years > 0
+  - compounds_per_year > 0
+
+ensures:
+  - result >= principal
+  - result is rounded to nearest integer
+
+examples:
+  - input: {principal: 100000, annual_rate: 0.05, years: 10, compounds_per_year: 1}
+    output: 162889
+    expect: Ok
+    compare: approx
+    tolerance: 1
+    
+  - input: {principal: 100000, annual_rate: 0.05, years: 10, compounds_per_year: 12}
+    output: 164701
+    expect: Ok
+    compare: approx
+    tolerance: 1
+    
+  - input: {principal: 100000, annual_rate: 0.0, years: 10, compounds_per_year: 1}
+    output: 100000
+    expect: Ok
+    compare: exact
+    
+  - input: {principal: -1000, annual_rate: 0.05, years: 10, compounds_per_year: 1}
+    output: null
+    expect: Err(InvalidPrincipal)
+    
+  - input: {principal: 100000, annual_rate: -0.05, years: 10, compounds_per_year: 1}
+    output: null
+    expect: Err(InvalidRate)
+    
+  - input: {principal: 100000, annual_rate: 0.05, years: 0, compounds_per_year: 1}
+    output: null
+    expect: Err(InvalidYears)
+
+documentation: |
+  Calculates compound interest using the formula A = P(1 + r/n)^(nt).
+  
+  Where:
+  - P = principal (initial amount)
+  - r = annual interest rate (as decimal)
+  - n = number of times interest is compounded per year
+  - t = time in years
+  
+  Returns the final amount rounded to the nearest cent (integer).
+  
+  Edge cases:
+  - Zero rate is valid (means no growth, returns principal)
+  - All negative inputs are rejected with appropriate errors
+  - Result is always >= principal for non-negative rates
