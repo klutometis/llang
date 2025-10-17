@@ -176,3 +176,111 @@ class GeminiProvider(LLMProvider): ...
 3. **Learn from Phase 1** - Real usage will inform what LLM features matter
 
 **Decision point:** After Week 3 validation, decide if multi-LLM support is worth the complexity.
+
+---
+
+## Implementation Progress
+
+### ✅ Week 2: Core Parser (COMPLETED)
+
+**Status:** Markdown parser is working! Tests passing.
+
+#### What's Built
+
+**Markdown Parser** (`src/llang/parser/markdown.py`)
+- ✅ Parses markdown-adjacent `.llang` syntax into canonical AST
+- ✅ Handles all section types: `input`, `output`, `side_effects`, `requires`, `ensures`, `examples`, `documentation`
+- ✅ Parses complex types with generics: `Result<T, E>`, `List<T>`, `Optional<T>`
+- ✅ Parses type constraints: `Integer (min: 1, max: 100)`, `String (pattern: ^tok_)`
+- ✅ Parses structured expressions for conditions
+- ✅ Parses structured side effects with attributes
+- ✅ Parses examples with expectations and tolerances
+- ✅ Correctly distinguishes section headers from indented content
+
+**Key Parser Features:**
+- Flexible input parsing (handles various markdown styles)
+- Canonical AST output (consistent structure)
+- Proper indentation handling (fixed bug where example content overwrote type declarations)
+
+#### Test Coverage
+
+```bash
+uv run pytest tests/test_parser.py -v
+```
+
+**Tests passing:**
+- ✅ `test_parse_charge_card` - Complex real-world example
+- ✅ `test_parse_simple_function` - Basic function spec
+
+**Test files:**
+- `tests/test_parser.py` - Parser test suite
+- `examples/charge_card.llang` - Complete example specification
+
+#### Example Usage
+
+```python
+from llang.parser.markdown import MarkdownParser
+
+parser = MarkdownParser()
+spec = parser.parse_file("examples/charge_card.llang")
+
+# Access parsed AST
+print(spec.name)  # "charge_credit_card"
+print(spec.output_schema.name)  # "Result"
+print(spec.output_schema.params[0].name)  # "PaymentConfirmation"
+```
+
+#### Architecture
+
+```
+charge_card.llang (markdown)
+    ↓
+MarkdownParser
+    ↓
+FunctionSpec (canonical AST)
+    ├── Schema (input_schema)
+    ├── Type (output_schema)
+    ├── List[Effect] (side_effects)
+    ├── List[Expr] (preconditions, postconditions)
+    └── List[Example] (examples)
+```
+
+#### Critical Bug Fix
+
+**Problem:** Parser was treating indented content as section headers.
+
+Example that was breaking:
+```markdown
+examples:
+  - input: {a: 1, b: 2}
+    output: 3  # ← This was being parsed as "output:" section!
+```
+
+**Solution:** Check if line is indented before treating as section header.
+
+```python
+is_indented = line.startswith((' ', '\t'))
+
+if not is_indented:
+    # Only recognize section headers if not indented
+    if stripped == 'output:':
+        self.current_section = 'output'
+```
+
+This ensures example content doesn't overwrite type declarations.
+
+### 🚧 Next Steps (Week 2 Remaining)
+
+**Transpiler** (`src/llang/transpiler/python.py`)
+- ⬜ Generate Python scaffolds from AST
+- ⬜ Type-hinted function signatures
+- ⬜ Precondition checks (assertions)
+- ⬜ Function stubs with `NotImplementedError`
+- ⬜ pytest test generation from examples
+
+**Validator** (`src/llang/validator.py`)
+- ⬜ Validate spec completeness
+- ⬜ Type consistency checks
+- ⬜ Example validation
+
+**Once complete:** Full markdown → Python scaffold pipeline working!
