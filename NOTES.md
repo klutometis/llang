@@ -269,18 +269,169 @@ if not is_indented:
 
 This ensures example content doesn't overwrite type declarations.
 
-### 🚧 Next Steps (Week 2 Remaining)
+---
 
-**Transpiler** (`src/llang/transpiler/python.py`)
-- ⬜ Generate Python scaffolds from AST
-- ⬜ Type-hinted function signatures
-- ⬜ Precondition checks (assertions)
-- ⬜ Function stubs with `NotImplementedError`
-- ⬜ pytest test generation from examples
+## 🎯 ARCHITECTURAL PIVOT (Week 2.5)
 
-**Validator** (`src/llang/validator.py`)
-- ⬜ Validate spec completeness
-- ⬜ Type consistency checks
-- ⬜ Example validation
+### The Realization
 
-**Once complete:** Full markdown → Python scaffold pipeline working!
+**The markdown spec IS the structured thinking step.**
+
+Lambda Lang's value is in forcing LLMs to articulate:
+- Inputs/outputs clearly
+- Side effects explicitly
+- Test cases comprehensively
+- Constraints unambiguously
+
+This is analogous to "think step by step" prompting, but domain-specific for function contracts.
+
+### The Simplification
+
+**We were over-engineering.**
+
+Original plan:
+```
+Problem → LLM → Markdown → Parser → AST → Transpiler → Code
+                (thinking)    (deterministic machinery)
+```
+
+**Simplified approach (Occam's Razor):**
+```
+Problem → LLM → Markdown spec (structured thinking)
+              → LLM reads spec → Code
+```
+
+The spec is just **better context** for code generation. No complex transpiler needed to validate the hypothesis.
+
+### Why This Makes Sense
+
+**The AST/Transpiler solve future problems:**
+- ❓ Validation ("you forgot error cases") - but LLMs can validate markdown too
+- ❓ Guaranteed test generation - valuable, but is it worth the complexity before validation?
+- ❓ Multi-language support - we don't need this yet
+- ❓ Tooling (diffs, visualization) - premature
+
+**The core hypothesis we need to test:**
+> Does "Problem → Spec → Code" produce better results than "Problem → Code" directly?
+
+We can test this WITHOUT building the transpiler!
+
+### What We Keep
+
+**Parser (✅ completed):**
+- Still validates syntax
+- Enables future tooling if hypothesis validates
+- Was a valuable learning exercise
+- Not wasted work - just deferred utility
+
+**Spec format (✅ working):**
+- Markdown syntax is clear and natural
+- Examples demonstrate real usage
+- Ready for LLM experiments
+
+### 🚧 Revised Next Steps (Week 3)
+
+**Focus: Validate the Core Hypothesis**
+
+**1. Create Test Harness**
+- Select 10-20 problems (varied complexity):
+  - Simple pure functions
+  - Database operations
+  - API calls
+  - Error handling scenarios
+  - Complex multi-step logic
+
+**2. Run Comparative Experiment**
+
+For each problem, generate code using both approaches:
+
+**Approach A (Control): Direct Generation**
+```
+Problem → LLM → Python code
+```
+
+**Approach B (Treatment): Spec-First Generation**
+```
+Problem → LLM → .llang spec
+        → LLM (with spec as context) → Python code
+```
+
+Test with 2-3 LLMs (e.g., Claude, GPT-4, Gemini)
+
+**3. Measure Quality Metrics**
+- ✅ Correctness: Does it work? Pass basic tests?
+- ✅ Edge cases: Handles errors, boundary conditions?
+- ✅ Code clarity: Readable, well-structured?
+- ✅ Type safety: Proper type hints?
+- ✅ Test coverage: Handles documented examples?
+- ✅ Bug density: Issues found in review?
+
+**4. Analysis**
+- Is spec-first measurably better?
+- By how much? (% improvement)
+- For what types of problems does it help most?
+- Which LLMs benefit most from specs?
+
+**5. Decision Point**
+
+**If specs help significantly (>30% improvement):**
+- ✅ Hypothesis validated!
+- Consider building AST tooling in v0.2:
+  - Deterministic test generation
+  - Validation/linting
+  - Multi-language support
+  - IDE integrations
+
+**If specs don't help (or marginal <10% improvement):**
+- ❌ Hypothesis rejected
+- Document learnings
+- Pivot or stop project
+
+**If results are mixed (10-30% improvement):**
+- 🤔 Iterate on spec format
+- Test with more problems
+- Understand which problem types benefit
+
+### Why This Is Better
+
+**Advantages of simplified approach:**
+1. **Faster validation** - Test hypothesis in days, not weeks
+2. **Less code to maintain** - Only parser, no transpiler
+3. **Clearer signal** - Measures what actually matters (code quality)
+4. **Flexibility** - Can iterate on spec format based on real usage
+5. **Occam's Razor** - Simplest approach that tests the hypothesis
+
+**We can always build more infrastructure later** if the hypothesis validates. But let's prove the value first.
+
+### Status Summary
+
+**✅ Completed:**
+- Markdown spec format designed
+- Parser implementation (markdown → AST)
+- Test suite (2/2 passing)
+- Example specs (charge_card.llang)
+
+**⏸️ Deferred (until hypothesis validates):**
+- AST → Python transpiler
+- Deterministic test generation
+- Multi-language support
+- Validation tooling
+
+**🎯 Current Focus:**
+- Design experiment protocol
+- Create test problem set
+- Set up LLM testing harness
+- Run first comparative tests
+- Collect initial data
+
+---
+
+## Next Session Goals
+
+1. Design experiment protocol
+2. Create test problem set
+3. Set up LLM testing harness
+4. Run first comparative tests
+5. Collect initial data
+
+**The goal:** Empirical evidence that specs improve code quality. Everything else is premature optimization.
