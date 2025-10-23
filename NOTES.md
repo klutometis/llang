@@ -1,5 +1,88 @@
 # Lambda Lang Implementation Notes
 
+## 🎉 THE SPEC TRIAD IS COMPLETE (Week 3)
+
+**Status:** All three specification formats are designed and documented!
+
+### The Three Pillars
+
+1. **✅ SPEC.md (v0.1) - Individual Functions**
+   - Pure functions and operations
+   - Input/output contracts with types
+   - Preconditions and postconditions
+   - Side effects declarations
+   - Examples with expectations
+   - **Use for:** Single-responsibility functions, API operations, calculations
+
+2. **✅ WORKFLOWS.md (v0.2) - Multi-Step Orchestration**
+   - Sequential and conditional steps
+   - State management across steps
+   - Side effects and async operations
+   - Error handling and recovery
+   - Integration points
+   - **Use for:** Business processes, API orchestration, data pipelines
+
+3. **✅ STATEMACHINES.md (v0.2) - State Transitions**
+   - Pure state management
+   - Event-driven transitions
+   - Guards and state data
+   - Synchronous state logic
+   - **Use for:** UI state, game logic, protocol handlers, modal dialogs
+
+### Design Philosophy
+
+**Separation of Concerns:**
+- **Functions** = Pure logic with contracts
+- **Workflows** = Orchestration with side effects
+- **State Machines** = State transitions without side effects
+
+**All three share:**
+- Markdown-adjacent syntax (readable, LLM-friendly)
+- Canonical AST representation
+- Transpilation to type-safe scaffolds
+- Test generation from examples
+- Validation and linting
+
+### Implementation Architecture
+
+```
+.llang spec (markdown)
+    ↓
+Parser
+    ↓
+Canonical AST (Python dataclasses)
+    ↓
+Transpiler
+    ↓
+Target Language (Python, TypeScript, etc.)
+    ├── Type definitions
+    ├── Function/class scaffolds
+    ├── Test suite (from examples)
+    └── Documentation
+```
+
+### Current Implementation Status
+
+**✅ Completed:**
+- Spec formats documented (SPEC.md, WORKFLOWS.md, STATEMACHINES.md)
+- AST dataclasses implemented (`src/llang/ast/nodes.py`)
+- Parser framework exists (`src/llang/parser/markdown.py`)
+- Example implementations and tests exist in `experiments/`
+
+**🚧 In Progress:**
+- Parser implementation for all three spec types
+- Transpiler design and implementation
+- Validation rules and linting
+
+**⬜ Next Steps:**
+1. Complete parser for SPEC.md functions
+2. Complete parser for WORKFLOWS.md
+3. Complete parser for STATEMACHINES.md
+4. Implement Python transpiler (target all three spec types)
+5. Run validation experiments
+
+---
+
 ## Critical Clarification: What Lambda Lang Actually Does
 
 **Lambda Lang is NOT a full code generator.**
@@ -181,9 +264,47 @@ class GeminiProvider(LLMProvider): ...
 
 ## Implementation Progress
 
-### ✅ Week 2: Core Parser (COMPLETED)
+### ✅ Spec Design Phase (COMPLETED)
 
-**Status:** Markdown parser is working! Tests passing.
+**What's Built:**
+
+1. **SPEC.md - Function Specifications**
+   - Complete syntax for individual functions
+   - Examples: compound interest, payment processing
+   - Validation rules defined
+
+2. **WORKFLOWS.md - Multi-Step Orchestration**
+   - Complete syntax for sequential/conditional workflows
+   - Examples: payment processing, user registration, data pipelines
+   - Step definitions, transitions, error handling
+
+3. **STATEMACHINES.md - State Transition Systems**
+   - Complete syntax for state machines
+   - Examples: modal dialog, form wizard, game state
+   - States, events, transitions, guards
+
+**AST Implementation:**
+
+All three specs share a canonical AST in `src/llang/ast/nodes.py`:
+- `Type` - Type definitions with constraints and generics
+- `Expr` - Structured expressions for conditions
+- `Effect` - Side effect declarations
+- `Example` - Test cases with expectations
+- `Schema` - Input/output schemas
+- `FunctionSpec` - Complete function specification
+
+**Parser Framework:**
+
+`src/llang/parser/markdown.py` provides the foundation:
+- Markdown parsing with section recognition
+- Type parsing with generics (e.g., `Result<T, E>`)
+- Constraint parsing (e.g., `Integer (min: 1, max: 100)`)
+- Expression parsing for conditions
+- Example parsing with expectations
+
+### 🚧 Current Work: Parser Completion
+
+**Status:** Extending parser to handle all three spec types.
 
 #### What's Built
 
@@ -269,9 +390,26 @@ if not is_indented:
 
 This ensures example content doesn't overwrite type declarations.
 
+### Existing Experiments
+
+**Payment Processor (Complex Real-World Example):**
+- `experiments/baseline/payment_processor.py` - Class-based implementation
+- `experiments/baseline/test_payment_processor.py` - Comprehensive test suite
+- `experiments/spec_first/implementations/payment_processor.py` - Functional implementation
+- `experiments/spec_first/test_payment_processor.py` - Generated from spec examples
+- `experiments/mock_dependencies.py` - Shared test infrastructure
+
+**Compound Interest (Simple Pure Function):**
+- `experiments/baseline/compound_interest.py`
+- `experiments/spec_first/implementations/compound_interest.py`
+- Both with validation and comprehensive tests
+
+**Example Specs:**
+- `examples/charge_card.llang` - Payment processing function spec
+
 ---
 
-## 🎯 ARCHITECTURAL PIVOT (Week 2.5)
+## 🎯 ARCHITECTURAL DECISIONS (Locked In)
 
 ### The Realization
 
@@ -426,6 +564,354 @@ Test with 2-3 LLMs (e.g., Claude, GPT-4, Gemini)
 
 ---
 
+## 🚀 VISION EXPANSION: Beyond Functions (Week 3)
+
+### The Realization
+
+**Lambda Lang v0.1 is too narrow.**
+
+Current scope:
+- ✅ Individual pure functions
+- ✅ Input/output contracts
+- ✅ Side effects and preconditions
+- ❌ Multi-step workflows
+- ❌ State machines
+- ❌ UI components
+- ❌ Event handlers
+- ❌ Full application orchestration
+
+**The insight:** LLMs need structured thinking for **entire applications**, not just individual functions. The real-world image editing app example exposed this limitation.
+
+### Real-World Example: Image Text Regeneration App
+
+**Use case:**
+1. User uploads image
+2. YOLO model detects text areas (bounding boxes)
+3. User clicks on a box
+4. User enters prompt for new text
+5. Image generation model (DALL-E) regenerates that area
+6. System merges patch back into original image
+7. User saves result
+
+**Current Lambda Lang can spec:** The 3 backend functions (detect, regenerate, merge)
+
+**Current Lambda Lang CANNOT spec:** 
+- The workflow orchestration (steps 1-7)
+- The UI interactions (clicking boxes, entering prompts)
+- The state transitions (Idle → Detecting → ShowingBoxes → Regenerating → Complete)
+- The error recovery flows
+
+**This is the core functionality of the app!** Lambda Lang should help spec this.
+
+### Proposed Extensions
+
+To support full-stack applications, Lambda Lang needs new top-level constructs:
+
+#### **Current (v0.1):**
+```llang
+## Function: name
+### Input: ...
+### Output: ...
+### Examples: ...
+```
+
+#### **Extended (v0.2+):**
+```llang
+## Function: name           # Individual functions (current)
+## Workflow: name           # Multi-step orchestration (NEW)
+## StateMachine: name       # State transitions (NEW)
+## Component: name          # UI components (NEW)
+## Service: name            # Long-running services (NEW)
+## Integration: name        # External system connections (NEW)
+```
+
+### Example: Workflow Specification
+
+```llang
+## Workflow: ImageTextRegenerationApp
+
+Orchestrates the full workflow from image upload to regenerated output.
+
+### State:
+- current_image: Optional<Image>
+- detected_boxes: List<BoundingBox>
+- selected_box: Optional<BoundingBox>
+- user_prompt: Optional<String>
+- final_image: Optional<Image>
+- status: Enum<Idle, Detecting, WaitingForSelection, Regenerating, Complete, Error>
+
+### Steps:
+
+#### Step 1: load_image
+Trigger: user uploads file
+Input: file: File
+Action: 
+  - Validate file.size <= 10MB AND file.type in ["PNG", "JPEG", "WebP"]
+  - Load image into memory
+Output: current_image
+On Success: goto Step 2
+On Error: show error dialog, stay in Idle
+
+#### Step 2: detect_text_areas
+Trigger: automatic after Step 1
+Input: current_image
+Action: call detect_text_areas(current_image, YOLO_ENDPOINT, 0.7)
+Output: detected_boxes
+On Success: goto Step 3
+On Error: show error dialog, allow retry
+
+#### Step 3: await_user_selection
+Trigger: automatic after Step 2
+UI: Display image with detected_boxes overlaid as green rectangles
+Interaction: user clicks on a box
+Input: click_event.coordinates
+Action: find box where coordinates are inside box bounds
+Output: selected_box
+On Success: goto Step 4
+
+#### Step 4: prompt_for_regeneration
+Trigger: automatic after Step 3
+UI: Show dialog with "What text should appear here?" input field
+Validation: 
+  - prompt.length >= 1 AND prompt.length <= 500
+Input: user_prompt
+On Success: goto Step 5
+On Cancel: goto Step 3
+
+#### Step 5: regenerate_area
+Trigger: user submits prompt
+Input: current_image, selected_box, user_prompt
+Action: call regenerate_text_area(current_image, selected_box, user_prompt, DALLE_ENDPOINT)
+On Success: goto Step 6
+On Error: show error, allow retry or go back to Step 4
+
+#### Step 6: merge_and_display
+Trigger: automatic after Step 5
+Input: current_image, patch_image, selected_box
+Action: call merge_patch(current_image, patch_image, selected_box, "feather", 5)
+Output: final_image
+UI: Display final_image with "Save" and "Start Over" buttons
+
+### Error Handling:
+- Any ModelError: show user-friendly message, offer retry
+- Any ValidationError: show inline validation message
+- Any Timeout: show "taking too long" message, offer cancel
+```
+
+### Example: State Machine Specification
+
+```llang
+## StateMachine: AppState
+
+Models the application's state transitions and valid actions.
+
+### States:
+
+**Idle:**
+- Description: No image loaded
+- Valid Actions: [load_image]
+- UI: Show "Upload Image" button
+
+**Detecting:**
+- Description: YOLO model analyzing image
+- Valid Actions: [cancel]
+- UI: Show progress spinner
+
+**ShowingBoxes:**
+- Description: Boxes displayed, waiting for selection
+- Data: {boxes: List<BoundingBox>}
+- Valid Actions: [select_box, load_different_image]
+
+**PromptingUser:**
+- Description: User entering regeneration prompt
+- Data: {selected_box: BoundingBox}
+- Valid Actions: [submit_prompt, go_back, cancel]
+
+**Regenerating:**
+- Description: Image model generating new text
+- Data: {selected_box: BoundingBox, prompt: String}
+- Valid Actions: [cancel]
+
+**Complete:**
+- Description: Final image ready
+- Data: {final_image: Image}
+- Valid Actions: [save, start_over, regenerate_again]
+
+**Error:**
+- Description: Something went wrong
+- Data: {error_message: String, recoverable: Boolean}
+- Valid Actions: [retry, start_over]
+
+### Transitions:
+
+Idle --[user uploads file]--> Detecting
+Detecting --[detection success]--> ShowingBoxes
+Detecting --[detection failure]--> Error
+ShowingBoxes --[user clicks box]--> PromptingUser
+PromptingUser --[user submits]--> Regenerating
+Regenerating --[success]--> Complete
+Complete --[start over]--> Idle
+Error --[retry]--> (previous state)
+
+### Invariants:
+- Can only regenerate when selected_box is set
+- Can only show boxes when detection succeeded
+- Cannot go to Complete without going through Regenerating
+```
+
+### Example: UI Component Specification
+
+```llang
+## Component: BoundingBoxOverlay
+
+Displays detected text boxes on image with interactive selection.
+
+### Props:
+- image: Image
+- boxes: List<BoundingBox>
+- selected_box: Optional<BoundingBox>
+- on_box_click: Function(box: BoundingBox) -> void
+
+### Local State:
+- hovered_box: Optional<BoundingBox>
+
+### Rendering:
+- Canvas size = image dimensions
+- For each box in boxes:
+  - Draw rectangle at (box.x, box.y, box.width, box.height)
+  - Stroke color:
+    - Green if box == hovered_box
+    - Red if box == selected_box
+    - Blue otherwise
+  - Stroke width: 2px
+  - Label: confidence score at top-right
+
+### Interactions:
+- On mouse_move(x, y):
+  - Find box where (x, y) is inside bounds
+  - Set hovered_box = found_box
+  - Change cursor to pointer if box found
+  
+- On click(x, y):
+  - Find box where (x, y) is inside bounds
+  - If found: set selected_box, call on_box_click(box)
+
+### Accessibility:
+- Tab to cycle through boxes
+- Enter to select focused box
+- Screen reader announces "Text area {index}, confidence {confidence}%"
+```
+
+### Why Expand Lambda Lang's Scope?
+
+**Arguments FOR Expansion:**
+
+1. ✅ **LLMs need to think through entire applications** - Not just individual functions, but how they connect
+2. ✅ **Workflows are where bugs hide** - State transitions, race conditions, error recovery flows
+3. ✅ **"Spec before code" applies to all code** - Frontend, backend, orchestration all benefit from structured thinking
+4. ✅ **Frontend needs clear contracts too** - Component props, event handlers, UI states
+5. ✅ **Full-stack specs enable better code generation** - LLM has complete picture of the system
+6. ✅ **Real apps are more than functions** - The image editing app can't be spec'd with functions alone
+7. ✅ **Natural evolution** - Start with functions (proven in experiments), expand to workflows/UI
+
+**Arguments AGAINST Expansion:**
+
+1. ❌ **Scope creep risk** - Trying to become UML/BPMN/everything
+2. ❌ **Different domains need different formalisms** - UI specs ≠ backend specs ≠ workflow specs
+3. ❌ **Adoption friction** - Harder to learn if it does too much
+4. ❌ **Parser complexity** - More constructs = more code to maintain
+5. ❌ **YAGNI** - Do we need this before validating function specs work?
+
+**Recommendation:** Expand incrementally. The vision is right, but validate each layer.
+
+### Incremental Expansion Plan
+
+**Phase 1: Functions (v0.1) - CURRENT**
+- ✅ Individual pure functions
+- ✅ Input/output contracts
+- ✅ Examples and test generation
+- **Status:** Parser complete, validating with experiments
+
+**Phase 2: Workflows (v0.2) - NEXT**
+- Add `## Workflow` construct
+- Multi-step orchestration
+- State management
+- Error handling flows
+- **When:** After function specs validate (7+ experiments)
+
+**Phase 3: State Machines (v0.3)**
+- Add `## StateMachine` construct  
+- State definitions and transitions
+- Action validation
+- Invariants
+- **When:** After workflows prove useful
+
+**Phase 4: UI Components (v0.4)**
+- Add `## Component` construct
+- Props, state, rendering specs
+- Event handlers
+- Accessibility requirements
+- **When:** After state machines prove useful
+
+**Phase 5: Services & Integrations (v0.5+)**
+- Long-running services
+- External system integrations
+- Message queues, databases
+- **When:** Real demand from users
+
+### Domain-Specific Sections
+
+Each construct gets domain-appropriate sections:
+
+**Function:**
+- Input, Output, Side Effects, Preconditions, Postconditions, Examples
+
+**Workflow:**
+- State, Steps, Triggers, Transitions, Error Handling
+
+**StateMachine:**
+- States, Transitions, Actions, Invariants
+
+**Component:**
+- Props, State, Rendering, Interactions, Accessibility
+
+**Service:**
+- Lifecycle, Resources, Dependencies, Health Checks
+
+**Integration:**
+- Protocol, Authentication, Rate Limits, Retries
+
+### Design Principles
+
+1. **Start simple, expand carefully** - Validate each layer before adding next
+2. **Domain-specific syntax** - UI specs should feel like UI specs, not forced into function syntax
+3. **Keep it readable** - Markdown-adjacent, not XML/JSON
+4. **LLM-first** - Optimize for LLM thinking, not human formal methods
+5. **Generate scaffolds, not implementations** - Specs define contracts, not code
+6. **Everything is optional** - Can spec just functions, or just workflows, or mix
+
+### Success Criteria for Expansion
+
+Before building Phase 2 (Workflows), we need:
+
+- ✅ Function specs validated across 10+ experiments
+- ✅ Clear evidence that specs improve code quality
+- ✅ Real demand for workflow/UI specs (not just theoretical)
+- ✅ Prototype workflow syntax tested with LLMs
+- ✅ Clear transpiler design (what does workflow spec → code generate?)
+
+**Decision point:** After completing 10 function experiments, revisit whether to expand or iterate on v0.1.
+
+### The Core Insight
+
+**Lambda Lang should be "structured thinking for LLMs" applied to ANY code, not just functions.**
+
+The image editing app example proves that real applications need more than function specs. The question is: expand now, or validate functions first?
+
+**Current stance:** Validate functions first (finish 10 experiments), then expand if hypothesis holds. But design v0.1 knowing v0.2 is coming.
+
+---
+
 ## 🎉 EXPERIMENT 1 COMPLETE (Week 2.5-3)
 
 ### What We Tested
@@ -557,14 +1043,118 @@ Test 6 (zero years):
 
 ---
 
-## Next Session Goals
+## 🎯 Next Steps
 
-1. ✅ Run first experiment (compound interest) - **COMPLETE**
-2. ⬜ Select next 2-3 problems (increase complexity)
-3. ⬜ Run experiments 2-4
-4. ⬜ Analyze patterns: What problem types benefit most?
-5. ⬜ Test with additional LLMs if hypothesis continues to validate
+### Phase 1: Complete Parser Implementation (Current Priority)
 
-**Current status:** 1/10 experiments complete, hypothesis validating strongly. Continue testing with more complex scenarios to confirm the pattern holds.
+**Goal:** Parse all three spec types into canonical AST
 
-**The goal:** Empirical evidence across diverse problem types that specs improve code quality. So far: **Very promising! 🎯**
+1. **Extend parser for SPEC.md functions** (90% complete)
+   - ✅ Input/output parsing
+   - ✅ Side effects parsing
+   - ✅ Preconditions/postconditions
+   - ✅ Examples parsing
+   - ⬜ Final validation pass
+
+2. **Implement parser for WORKFLOWS.md**
+   - Workflow metadata (name, description)
+   - Step definitions with triggers
+   - Transitions and conditions
+   - Error handling flows
+   - State management
+
+3. **Implement parser for STATEMACHINES.md**
+   - State definitions with data
+   - Event definitions
+   - Transition table
+   - Guards and actions
+   - Validation examples
+
+**Test Coverage:**
+- Unit tests for each parser component
+- Integration tests with real spec files
+- Error handling and validation tests
+
+### Phase 2: Transpiler Implementation
+
+**Goal:** Generate Python code from AST
+
+1. **Function Transpiler (for SPEC.md)**
+   - Type hints from schemas
+   - Function signatures
+   - Precondition assertions
+   - Docstrings from documentation
+   - NotImplementedError stubs
+   - Test suite from examples (pytest)
+
+2. **Workflow Transpiler (for WORKFLOWS.md)**
+   - Class-based or functional workflow
+   - Step methods
+   - State management
+   - Error handling
+   - Test suite from examples
+
+3. **State Machine Transpiler (for STATEMACHINES.md)**
+   - Enum for states and events
+   - State machine class with transitions
+   - Event handlers
+   - Guard validation
+   - Test suite from examples
+
+### Phase 3: Validation Experiments
+
+**Goal:** Prove spec-first approach improves code quality
+
+Run experiments with varied complexity:
+- ✅ Experiment 1: Compound interest (COMPLETE - hypothesis validated)
+- ⬜ Experiment 2: Database CRUD operations
+- ⬜ Experiment 3: API client with retries
+- ⬜ Experiment 4: Workflow orchestration
+- ⬜ Experiment 5: State machine (UI component)
+- ⬜ Experiments 6-10: TBD based on learnings
+
+**Success Criteria:**
+- Spec-first shows 20%+ improvement across 7+ problems
+- Works consistently across different problem types
+- Improvement is reproducible with multiple LLMs
+
+### Phase 4: Tooling and Polish
+
+**Goal:** Make Lambda Lang production-ready
+
+- CLI tool (`llang`) with commands:
+  - `llang parse <file>` - Validate syntax
+  - `llang transpile <file>` - Generate code
+  - `llang validate <file>` - Lint and check
+  - `llang generate-spec <problem>` - LLM-assisted spec generation
+- IDE integrations (syntax highlighting, validation)
+- Documentation site
+- Example library
+
+---
+
+## Current Status Summary
+
+**✅ Design Phase Complete:**
+- Three spec formats documented and ready
+- AST design finalized
+- Parser architecture established
+- Example specs created
+
+**🚧 Implementation Phase (In Progress):**
+- Parser framework exists, needs extension
+- Transpiler design in progress
+- Test infrastructure exists
+
+**⬜ Validation Phase (Not Started):**
+- Need to complete parser + transpiler first
+- Then run comprehensive experiments
+- Measure and compare quality metrics
+
+**📅 Timeline Estimate:**
+- Week 3-4: Complete parsers (all three spec types)
+- Week 4-5: Implement transpilers (Python target)
+- Week 5-6: Run validation experiments
+- Week 6-7: Tooling and polish (if validated)
+
+**🎯 The Goal:** Empirical evidence that structured specifications improve LLM-generated code quality. Early results are very promising! 🎉
