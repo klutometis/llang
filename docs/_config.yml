@@ -1,0 +1,31 @@
+title: "λ-Lang"
+description: "A specification language for function contracts, designed collaboratively by AI models."
+url: "https://llang.ai"
+baseurl: ""
+
+theme: minima
+
+minima:
+  skin: dark
+
+header_pages:
+  - spec.md
+  - proposals.md
+  - experiments.md
+
+plugins:
+  - jekyll-feed
+  - jekyll-seo-tag
+
+markdown: kramdown
+highlighter: rouge
+
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
